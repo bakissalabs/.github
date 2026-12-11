@@ -96,27 +96,44 @@ jobs:
           ACTIONLINT_VERSION: 1.7.12
           ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
         run: |
-          cd "$RUNNER_TEMP"
-          curl -sSfL -o actionlint.tgz "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
-          echo "${ACTIONLINT_SHA256}  actionlint.tgz" | sha256sum -c -
-          tar -xzf actionlint.tgz actionlint
-          cd "$GITHUB_WORKSPACE"
+          # Reports only: no failure here, not even a failed download, may turn the job red.
+          set +e
           # file:line:col: message, as printed by both tools, becomes a warning on that line.
           warn() { sed -E 's/^([^:]+):([0-9]+):([0-9]+): (.*)$/::warning file=\1,line=\2,col=\3::\4/'; }
-          if compgen -G '.github/workflows/*.y*ml' >/dev/null; then
-            "$RUNNER_TEMP/actionlint" -oneline | warn || true
+          findings=$(mktemp)
+          url="https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          if curl -sSfL -o "$RUNNER_TEMP/actionlint.tgz" "$url" \
+            && echo "${ACTIONLINT_SHA256}  $RUNNER_TEMP/actionlint.tgz" | sha256sum -c --quiet - \
+            && tar -xzf "$RUNNER_TEMP/actionlint.tgz" -C "$RUNNER_TEMP" actionlint; then
+            if compgen -G '.github/workflows/*.y*ml' >/dev/null; then
+              "$RUNNER_TEMP/actionlint" -oneline >>"$findings"
+            fi
+          else
+            echo "::warning::actionlint ${ACTIONLINT_VERSION} could not be fetched or verified; workflows not linted."
           fi
+          # Scripts: a shell extension, or a shell shebang in the first bytes of an extensionless file.
           scripts=()
           while IFS= read -r -d '' f; do
             [[ -f $f ]] || continue
-            first=$(head -n 1 -- "$f" 2>/dev/null || true)
-            if [[ $f == *.sh || $f == *.bash || $first =~ ^\#!.*(/|env\ )(ba)?sh([[:space:]]|$) ]]; then
-              scripts+=("$f")
-            fi
+            case $f in
+              *.sh | *.bash) scripts+=("$f") ;;
+              */*.* | *.*) ;;
+              *)
+                first=$(head -c 128 -- "$f" | head -n 1 | tr -d '\0')
+                if [[ $first =~ ^\#!.*(/|env\ )(ba)?sh([[:space:]]|$) ]]; then
+                  scripts+=("$f")
+                fi
+                ;;
+            esac
           done < <(git ls-files -z)
           if ((${#scripts[@]})); then
-            shellcheck -f gcc "${scripts[@]}" | warn || true
+            # shellcheck comes from the runner image (ubuntu-latest), not pinned here.
+            shellcheck -f gcc "${scripts[@]}" >>"$findings"
           fi
+          warn <"$findings"
+          # GitHub shows a limited number of annotations per step: the count says if some are hidden.
+          echo "Workflows and scripts: $(grep -c . "$findings") finding(s)" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit 0
 
       - name: Secrets
         # Runs even when an attribution step failed: one run reports every problem.
