@@ -6,14 +6,14 @@
 PATTERN=$(cat "$(git rev-parse --show-toplevel)/.githooks/attribution-pattern")
 zero=$(git hash-object --stdin </dev/null | tr '0-9a-f' '0')
 status=0
-while read -r local_ref local_sha remote_ref remote_sha; do
+while read -r _ local_sha _ remote_sha; do
   [ "$local_sha" = "$zero" ] && continue
   if [ "$remote_sha" = "$zero" ]; then
     range="$local_sha --not --remotes"
   else
     range="$remote_sha..$local_sha"
   fi
-  # shellcheck disable=SC2086 — `range` porte volontairement plusieurs arguments.
+  # shellcheck disable=SC2086 # `range` porte volontairement plusieurs arguments.
   for c in $(git rev-list $range); do
     if git log -1 --format=%B "$c" | grep -Eiq "$PATTERN"; then
       echo "pre-push: $(git log -1 --format='%h %s' "$c") porte une ligne d'attribution interdite (voir CLAUDE.md de bakissalabs/bakissa)." >&2

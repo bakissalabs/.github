@@ -4,6 +4,9 @@
 #   pull request whose description does. The pattern comes from the caller's
 #   .githooks/attribution-pattern (its single source), or from the default below when the
 #   caller has none.
+# - Workflows and scripts: actionlint (with shellcheck on every `run:` block) and shellcheck on
+#   every tracked shell script. Reported as warnings on the pull request, never a failure: a
+#   check that fails what passed belongs to v2 (README).
 # - Secrets: scans the caller's whole history with gitleaks. The whole history rather than the
 #   pull request range: a changed .gitleaks.toml is checked against everything that exists. The
 #   binary is pinned and verified by its SHA-256: the official action requires a license for
@@ -55,21 +58,21 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha || github.event.after }}
         run: |
           PATTERN=$(cat "$RUNNER_TEMP/pattern")
-          is_zero() { printf '%s' "$1" | grep -Eq '^0+$'; }
+          is_zero() { [[ $1 =~ ^0+$ ]]; }
           # A deleted branch brings no commit.
           if is_zero "$HEAD"; then exit 0; fi
           if is_zero "$BASE" || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             # New branch, or force-push whose previous tip is gone: check every commit that no
             # other branch already holds.
             others=$(git for-each-ref --format='%(objectname)' refs/remotes/origin | grep -vx "$HEAD" || true)
-            # shellcheck disable=SC2086 — `others` is a list of object names, one argument each.
+            # shellcheck disable=SC2086 # `others` is a list of object names, one argument each.
             commits=$(git rev-list "$HEAD" --not $others)
           else
             commits=$(git rev-list "$BASE..$HEAD")
           fi
           status=0
           for c in $commits; do
-            if git log -1 --format=%B "$c" | grep -Eiq "$PATTERN"; then
+            if grep -Eiq "$PATTERN" <<<"$(git log -1 --format=%B "$c")"; then
               echo "::error::$(git log -1 --format='%h %s' "$c") carries a forbidden attribution line."
               status=1
             fi
@@ -82,9 +85,37 @@ jobs:
           BODY: ${{ github.event.pull_request.body }}
         run: |
           PATTERN=$(cat "$RUNNER_TEMP/pattern")
-          if printf '%s\n' "$BODY" | grep -Eiq "$PATTERN"; then
+          if grep -Eiq "$PATTERN" <<<"$BODY"; then
             echo "::error::The pull request description carries a forbidden attribution line."
             exit 1
+          fi
+
+      - name: Workflows and scripts
+        if: ${{ !cancelled() }}
+        env:
+          ACTIONLINT_VERSION: 1.7.12
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSfL -o actionlint.tgz "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          echo "${ACTIONLINT_SHA256}  actionlint.tgz" | sha256sum -c -
+          tar -xzf actionlint.tgz actionlint
+          cd "$GITHUB_WORKSPACE"
+          # file:line:col: message, as printed by both tools, becomes a warning on that line.
+          warn() { sed -E 's/^([^:]+):([0-9]+):([0-9]+): (.*)$/::warning file=\1,line=\2,col=\3::\4/'; }
+          if compgen -G '.github/workflows/*.y*ml' >/dev/null; then
+            "$RUNNER_TEMP/actionlint" -oneline | warn || true
+          fi
+          scripts=()
+          while IFS= read -r -d '' f; do
+            [[ -f $f ]] || continue
+            first=$(head -n 1 -- "$f" 2>/dev/null || true)
+            if [[ $f == *.sh || $f == *.bash || $first =~ ^\#!.*(/|env\ )(ba)?sh([[:space:]]|$) ]]; then
+              scripts+=("$f")
+            fi
+          done < <(git ls-files -z)
+          if ((${#scripts[@]})); then
+            shellcheck -f gcc "${scripts[@]}" | warn || true
           fi
 
       - name: Secrets
