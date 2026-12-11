@@ -127,7 +127,7 @@ jobs:
             esac
           done < <(git ls-files -z)
           if ((${#scripts[@]})); then
-            # shellcheck comes from the runner image (ubuntu-latest), not pinned here.
+            # The runner image (ubuntu-latest) provides this tool; it is not pinned here.
             shellcheck -f gcc "${scripts[@]}" >>"$findings"
           fi
           warn <"$findings"
