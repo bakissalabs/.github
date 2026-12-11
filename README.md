@@ -12,6 +12,10 @@ confidential belongs here.
     (co-author, tool mention), and a pull request whose description does. On a new branch or a
     force-push, checks every commit no other branch holds. Reads the caller's
     `.githooks/attribution-pattern`, or a built-in default;
+  - workflows and scripts: actionlint (which runs shellcheck on every `run:` block) and
+    shellcheck on every tracked shell script (actionlint pinned and verified, shellcheck from the
+    runner image); findings are warnings on the pull request and never fail the job, not even
+    when the download fails;
   - secrets: scans the whole history with a pinned, checksum-verified gitleaks. Reads the
     caller's `.gitleaks.toml` if present.
 
