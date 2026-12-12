@@ -3,3 +3,7 @@
 CLAUDE.local.md
 .env
 .env.*
+
+# Local workbench (private, provisional) and heavy media: never committed
+workbench/
+media/
