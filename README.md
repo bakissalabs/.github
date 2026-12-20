@@ -5,7 +5,9 @@ Shared configuration for the Bakissa organizations.
 This repository is public so that every organization can call these workflows: nothing
 confidential belongs here.
 
-- `profile/README.md`: the public profile of [bakissalabs](https://github.com/bakissalabs).
+- `profile/README.md`: the public profile of [bakissalabs](https://github.com/bakissalabs). Its
+  banner, `profile/banner-{light,dark}.svg`, is built by `scripts/build-banner.py` (see its
+  header).
 - `.github/workflows/checks.yml`: every shared check, in a single job (each job is billed
   rounded up to the minute):
   - attribution: fails a pull request or a push whose commits carry an attribution line
