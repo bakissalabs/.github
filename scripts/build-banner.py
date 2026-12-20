@@ -1,0 +1,127 @@
+"""Builds the profile banner of bakissalabs, light and dark.
+
+Usage: python scripts/build-banner.py SpaceGrotesk[wght].ttf
+Needs fonttools. The font is Space Grotesk (OFL, google/fonts, ofl/spacegrotesk); text is
+turned into paths, so the SVGs need no font to render. Colours are the tokens of bakissa.com;
+the motif is the dotted grid and glows of its home hero band.
+"""
+import os
+import sys
+
+from fontTools.pens.svgPathPen import SVGPathPen
+from fontTools.pens.transformPen import TransformPen
+from fontTools.ttLib import TTFont
+from fontTools.varLib.instancer import instantiateVariableFont
+
+W, H = 1280, 400
+PAD = 88
+OUT = os.path.join(os.path.dirname(__file__), "..", "profile")
+
+# (eyebrow, headline lines, subline)
+EYEBROW = "BAKISSA \u2014 SOFTWARE STUDIO"
+HEADLINE = ["Software built to last,", "and the kits behind it."]
+SUBLINE = "Native apps \u00b7 developer kits \u00b7 open-source tools"
+
+THEMES = {
+    "light": dict(bg="#F7F1E8", text="#1C1815", muted="#6E6257", brand="#B4441C",
+                  accent="#E3A72F", dots="#857767", border="#DCCFBD"),
+    "dark": dict(bg="#1C1815", text="#F7F1E8", muted="#A89B8E", brand="#E8744A",
+                 accent="#E3A72F", dots="#807265", border="#3D352E"),
+}
+
+
+class Face:
+    def __init__(self, path, weight):
+        self.font = instantiateVariableFont(TTFont(path), {"wght": weight})
+        self.upm = self.font["head"].unitsPerEm
+        self.glyphs = self.font.getGlyphSet()
+        self.cmap = self.font.getBestCmap()
+        self.hmtx = self.font["hmtx"]
+        self.pairs = self._pairs()
+
+    def _pairs(self):
+        """Pair kerning from GPOS lookup type 2, formats 1 and 2."""
+        table = self.font["GPOS"].table if "GPOS" in self.font else None
+        subtables = []
+        if table:
+            for lookup in table.LookupList.Lookup:
+                if lookup.LookupType == 2:
+                    subtables.extend(lookup.SubTable)
+        return subtables
+
+    def kern(self, left, right):
+        for st in self.pairs:
+            cov = st.Coverage.glyphs
+            if left not in cov:
+                continue
+            if st.Format == 1:
+                for rec in st.PairSet[cov.index(left)].PairValueRecord:
+                    if rec.SecondGlyph == right and rec.Value1:
+                        return getattr(rec.Value1, "XAdvance", 0) or 0
+            else:
+                c1 = st.ClassDef1.classDefs.get(left, 0)
+                c2 = st.ClassDef2.classDefs.get(right, 0)
+                value = st.Class1Record[c1].Class2Record[c2].Value1
+                if value:
+                    return getattr(value, "XAdvance", 0) or 0
+        return 0
+
+    def path(self, text, size, x, baseline, tracking=0.0):
+        """SVG path data of `text`, `size` px, starting at (x, baseline); tracking in em."""
+        scale = size / self.upm
+        names = [self.cmap[ord(c)] for c in text]
+        pen = SVGPathPen(self.glyphs, ntos=lambda v: f"{v:.1f}".rstrip("0").rstrip("."))
+        advance = 0.0
+        for i, name in enumerate(names):
+            transform = (scale, 0, 0, -scale, x + advance * scale, baseline)
+            self.glyphs[name].draw(TransformPen(pen, transform))
+            advance += self.hmtx[name][0]
+            if i < len(names) - 1:
+                advance += self.kern(name, names[i + 1]) + tracking * self.upm
+        return pen.getCommands(), advance * scale
+
+
+def banner(t, faces):
+    regular, medium, bold = faces
+    eyebrow, _ = medium.path(EYEBROW, 20, PAD, 118, tracking=0.12)
+    lines = [bold.path(line, 60, PAD, 196 + i * 70, tracking=-0.02)[0]
+             for i, line in enumerate(HEADLINE)]
+    sub, _ = regular.path(SUBLINE, 24, PAD, 326)
+    title = f"{EYEBROW.title()}. {' '.join(HEADLINE)} {SUBLINE}."
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img" aria-label="{title}">
+<title>{title}</title>
+<defs>
+<clipPath id="frame"><rect width="{W}" height="{H}" rx="16"/></clipPath>
+<pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="12" cy="12" r="1.5" fill="{t['dots']}"/></pattern>
+<radialGradient id="fade" cx="0.85" cy="0" r="0.8" gradientTransform="translate(0.85 0) scale(1 1.25) translate(-0.85 0)">
+<stop offset="0.15" stop-color="#fff"/><stop offset="0.75" stop-color="#fff" stop-opacity="0"/></radialGradient>
+<mask id="dotmask"><rect width="{W}" height="{H}" fill="url(#fade)"/></mask>
+<radialGradient id="glowBrand" gradientUnits="userSpaceOnUse" cx="{W * .82:.0f}" cy="{H * .3:.0f}" r="{W * .38:.0f}">
+<stop offset="0" stop-color="{t['brand']}" stop-opacity="0.22"/><stop offset="1" stop-color="{t['brand']}" stop-opacity="0"/></radialGradient>
+<radialGradient id="glowAccent" gradientUnits="userSpaceOnUse" cx="{W * .95:.0f}" cy="{H * .85:.0f}" r="{W * .32:.0f}">
+<stop offset="0" stop-color="{t['accent']}" stop-opacity="0.2"/><stop offset="1" stop-color="{t['accent']}" stop-opacity="0"/></radialGradient>
+</defs>
+<g clip-path="url(#frame)">
+<rect width="{W}" height="{H}" fill="{t['bg']}"/>
+<rect width="{W}" height="{H}" fill="url(#dots)" opacity="0.55" mask="url(#dotmask)"/>
+<rect width="{W}" height="{H}" fill="url(#glowBrand)"/>
+<rect width="{W}" height="{H}" fill="url(#glowAccent)"/>
+<path fill="{t['brand']}" d="{eyebrow}"/>
+<path fill="{t['text']}" d="{''.join(lines)}"/>
+<path fill="{t['muted']}" d="{sub}"/>
+</g>
+<rect x="0.5" y="0.5" width="{W - 1}" height="{H - 1}" rx="15.5" fill="none" stroke="{t['border']}"/>
+</svg>
+"""
+
+
+def main():
+    font = sys.argv[1]
+    faces = (Face(font, 400), Face(font, 500), Face(font, 600))
+    for name, theme in THEMES.items():
+        with open(os.path.join(OUT, f"banner-{name}.svg"), "w") as fh:
+            fh.write(banner(theme, faces))
+
+
+if __name__ == "__main__":
+    main()
