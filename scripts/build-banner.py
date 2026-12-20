@@ -1,12 +1,13 @@
 """Builds the profile banner of bakissalabs, light and dark.
 
-Usage: python scripts/build-banner.py SpaceGrotesk[wght].ttf
+Usage: python scripts/build-banner.py "SpaceGrotesk[wght].ttf"
 Needs fonttools. The font is Space Grotesk (OFL, google/fonts, ofl/spacegrotesk); text is
 turned into paths, so the SVGs need no font to render. Colours are the tokens of bakissa.com;
 the motif is the dotted grid and glows of its home hero band.
 """
 import os
 import sys
+from xml.sax.saxutils import escape
 
 from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.pens.transformPen import TransformPen
@@ -17,7 +18,6 @@ W, H = 1280, 400
 PAD = 88
 OUT = os.path.join(os.path.dirname(__file__), "..", "profile")
 
-# (eyebrow, headline lines, subline)
 EYEBROW = "BAKISSA \u2014 SOFTWARE STUDIO"
 HEADLINE = ["Software built to last,", "and the kits behind it."]
 SUBLINE = "Native apps \u00b7 developer kits \u00b7 open-source tools"
@@ -69,6 +69,9 @@ class Face:
     def path(self, text, size, x, baseline, tracking=0.0):
         """SVG path data of `text`, `size` px, starting at (x, baseline); tracking in em."""
         scale = size / self.upm
+        missing = sorted({c for c in text if ord(c) not in self.cmap})
+        if missing:
+            raise SystemExit(f"glyphs missing from the font: {''.join(missing)!r}")
         names = [self.cmap[ord(c)] for c in text]
         pen = SVGPathPen(self.glyphs, ntos=lambda v: f"{v:.1f}".rstrip("0").rstrip("."))
         advance = 0.0
@@ -78,16 +81,16 @@ class Face:
             advance += self.hmtx[name][0]
             if i < len(names) - 1:
                 advance += self.kern(name, names[i + 1]) + tracking * self.upm
-        return pen.getCommands(), advance * scale
+        return pen.getCommands()
 
 
 def banner(t, faces):
-    regular, medium, bold = faces
-    eyebrow, _ = medium.path(EYEBROW, 20, PAD, 118, tracking=0.12)
-    lines = [bold.path(line, 60, PAD, 196 + i * 70, tracking=-0.02)[0]
+    regular, medium, semibold = faces
+    eyebrow = medium.path(EYEBROW, 20, PAD, 118, tracking=0.12)
+    lines = [semibold.path(line, 60, PAD, 196 + i * 70, tracking=-0.02)
              for i, line in enumerate(HEADLINE)]
-    sub, _ = regular.path(SUBLINE, 24, PAD, 326)
-    title = f"{EYEBROW.title()}. {' '.join(HEADLINE)} {SUBLINE}."
+    sub = regular.path(SUBLINE, 24, PAD, 326)
+    title = escape(f"{EYEBROW.title()}. {' '.join(HEADLINE)} {SUBLINE}.", {'"': "&quot;"})
     return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img" aria-label="{title}">
 <title>{title}</title>
 <defs>
@@ -116,10 +119,12 @@ def banner(t, faces):
 
 
 def main():
+    if len(sys.argv) != 2:
+        raise SystemExit(__doc__)
     font = sys.argv[1]
     faces = (Face(font, 400), Face(font, 500), Face(font, 600))
     for name, theme in THEMES.items():
-        with open(os.path.join(OUT, f"banner-{name}.svg"), "w") as fh:
+        with open(os.path.join(OUT, f"banner-{name}.svg"), "w", encoding="utf-8") as fh:
             fh.write(banner(theme, faces))
 
 
