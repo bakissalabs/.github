@@ -2,8 +2,9 @@
 
 Usage: python scripts/build-banner.py "SpaceGrotesk[wght].ttf"
 Needs fonttools. The font is Space Grotesk (OFL, google/fonts, ofl/spacegrotesk); text is
-turned into paths, so the SVGs need no font to render. Colours are the tokens of bakissa.com;
-the motif is the dotted grid and glows of its home hero band.
+turned into paths, so the SVGs need no font to render. Colours are the Aurore tokens of
+bakissa.com (src/styles/aurora/tokens.css); the violet of the glow and of the logo tile is
+never used for text, which takes its readable version, `brand_text`.
 """
 import os
 import sys
@@ -22,12 +23,16 @@ EYEBROW = "BAKISSA \u2014 SOFTWARE STUDIO"
 HEADLINE = ["Software built to last,", "and the kits behind it."]
 SUBLINE = "Native apps \u00b7 developer kits \u00b7 open-source tools"
 
+VIOLET, CYAN = "#7c5cff", "#22c7ee"
 THEMES = {
-    "light": dict(bg="#F7F1E8", text="#1C1815", muted="#6E6257", brand="#B4441C",
-                  accent="#E3A72F", dots="#857767", border="#DCCFBD"),
-    "dark": dict(bg="#1C1815", text="#F7F1E8", muted="#A89B8E", brand="#E8744A",
-                 accent="#E3A72F", dots="#807265", border="#3D352E"),
+    "light": dict(bg="#f7f7fb", text="#0b0b16", muted="#575769", brand_text="#5b38f0",
+                  dots="#575769", border="#e2e2e8"),
+    "dark": dict(bg="#06060c", text="#f4f4f8", muted="#a3a3b5", brand_text="#a993ff",
+                 dots="#a3a3b5", border="#1c1c22"),
 }
+# The logo mark: tiles of 18 on a grid of 40, radius 4, the top right one violet.
+MARK_SIZE = 176
+TILES = ((0, 0), (22, 0), (0, 22), (22, 22))
 
 
 class Face:
@@ -84,6 +89,13 @@ class Face:
         return pen.getCommands()
 
 
+def mark(ink, x, y, size):
+    """SVG group of the logo mark, `size` px wide, its top left corner at (x, y)."""
+    rects = "".join(f'<rect x="{cx}" y="{cy}" width="18" height="18" rx="4" '
+                    f'fill="{VIOLET if (cx, cy) == (22, 0) else ink}"/>' for cx, cy in TILES)
+    return f'<g transform="translate({x} {y}) scale({size / 40:g})">{rects}</g>'
+
+
 def banner(t, faces):
     regular, medium, semibold = faces
     eyebrow = medium.path(EYEBROW, 20, PAD, 118, tracking=0.12)
@@ -100,18 +112,19 @@ def banner(t, faces):
 <stop offset="0.15" stop-color="#fff"/><stop offset="0.75" stop-color="#fff" stop-opacity="0"/></radialGradient>
 <mask id="dotmask"><rect width="{W}" height="{H}" fill="url(#fade)"/></mask>
 <radialGradient id="glowBrand" gradientUnits="userSpaceOnUse" cx="{W * .82:.0f}" cy="{H * .3:.0f}" r="{W * .38:.0f}">
-<stop offset="0" stop-color="{t['brand']}" stop-opacity="0.22"/><stop offset="1" stop-color="{t['brand']}" stop-opacity="0"/></radialGradient>
+<stop offset="0" stop-color="{VIOLET}" stop-opacity="0.22"/><stop offset="1" stop-color="{VIOLET}" stop-opacity="0"/></radialGradient>
 <radialGradient id="glowAccent" gradientUnits="userSpaceOnUse" cx="{W * .95:.0f}" cy="{H * .85:.0f}" r="{W * .32:.0f}">
-<stop offset="0" stop-color="{t['accent']}" stop-opacity="0.2"/><stop offset="1" stop-color="{t['accent']}" stop-opacity="0"/></radialGradient>
+<stop offset="0" stop-color="{CYAN}" stop-opacity="0.2"/><stop offset="1" stop-color="{CYAN}" stop-opacity="0"/></radialGradient>
 </defs>
 <g clip-path="url(#frame)">
 <rect width="{W}" height="{H}" fill="{t['bg']}"/>
 <rect width="{W}" height="{H}" fill="url(#dots)" opacity="0.55" mask="url(#dotmask)"/>
 <rect width="{W}" height="{H}" fill="url(#glowBrand)"/>
 <rect width="{W}" height="{H}" fill="url(#glowAccent)"/>
-<path fill="{t['brand']}" d="{eyebrow}"/>
+<path fill="{t['brand_text']}" d="{eyebrow}"/>
 <path fill="{t['text']}" d="{''.join(lines)}"/>
 <path fill="{t['muted']}" d="{sub}"/>
+{mark(t['text'], W - PAD - MARK_SIZE, (H - MARK_SIZE) // 2, MARK_SIZE)}
 </g>
 <rect x="0.5" y="0.5" width="{W - 1}" height="{H - 1}" rx="15.5" fill="none" stroke="{t['border']}"/>
 </svg>
