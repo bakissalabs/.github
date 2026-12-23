@@ -30,6 +30,14 @@ another team can ship with it. Coming to [bakissa.com](https://bakissa.com).
   rules first, an LLM for the ambiguous matches, a human for the final call.
 - **[reformock](https://github.com/bakissalabs/reformock)**: our contributions to a mock
   platform for testing French e-invoicing integrations.
+- **[invoice-to-facturx](https://github.com/bakissalabs/invoice-to-facturx)**: snap a French
+  invoice, get a validated Factur-X. When it isn't sure, it asks you.
+- **[expense-capture](https://github.com/bakissalabs/expense-capture)**: Invoice Scan, a mobile
+  app that scans your invoices, even offline, and turns them into Factur-X with
+  invoice-to-facturx.
+- **[permission-aware-rag](https://github.com/bakissalabs/permission-aware-rag)**: ask your
+  company docs a question and get an answer with its sources, only from what you're allowed
+  to read.
 
 ---
 
